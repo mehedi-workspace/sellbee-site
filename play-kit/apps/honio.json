@@ -1,0 +1,137 @@
+{
+ "developerId": "7126410342591430954",
+ "appId": "4972014473145426287",
+ "package": "com.astronlab.mehedi.honio",
+ "privacyUrl": "https://honio.mehassan-work.workers.dev/privacy",
+ "review": {
+  "name": "Honio Pro review access",
+  "password": "<passed at run time>",
+  "instructions": "No account needed. On first launch, finish the intro, create a store (any name) and set any 4-digit owner PIN, e.g. 1234. Selling, scanning and receipts are free. To review Pro (subscription) features: More > tap any item with a PRO badge > on the upgrade screen tap 'Have a code?' (top) > enter the Password above > Redeem. This unlocks all Pro features for 14 days."
+ },
+ "containsAds": true,
+ "adIdPurposes": [
+  "Analytics",
+  "Advertising or marketing",
+  "Fraud prevention, security, and compliance"
+ ],
+ "governmentApp": false,
+ "targetAges": [
+  "18 and over"
+ ],
+ "dataSafety": {
+  "collectsData": true,
+  "encryptedInTransit": true,
+  "accountCreation": "none",
+  "externalLogin": false,
+  "deletionUrl": "https://honio.mehassan-work.workers.dev/privacy#deletion",
+  "types": {
+   "Approximate location": {
+    "collected": true,
+    "shared": true,
+    "ephemeral": false,
+    "required": true,
+    "collectPurposes": [
+     "Analytics",
+     "Advertising or marketing",
+     "Fraud prevention, security, and compliance"
+    ],
+    "sharePurposes": [
+     "Advertising or marketing",
+     "Fraud prevention, security, and compliance"
+    ]
+   },
+   "Purchase history": {
+    "collected": true,
+    "shared": false,
+    "ephemeral": false,
+    "required": false,
+    "collectPurposes": [
+     "App functionality"
+    ]
+   },
+   "App interactions": {
+    "collected": true,
+    "shared": true,
+    "ephemeral": false,
+    "required": true,
+    "collectPurposes": [
+     "Analytics",
+     "Advertising or marketing"
+    ],
+    "sharePurposes": [
+     "Analytics",
+     "Advertising or marketing"
+    ]
+   },
+   "Crash logs": {
+    "collected": true,
+    "shared": true,
+    "ephemeral": false,
+    "required": true,
+    "collectPurposes": [
+     "Analytics"
+    ],
+    "sharePurposes": [
+     "Analytics"
+    ]
+   },
+   "Diagnostics": {
+    "collected": true,
+    "shared": true,
+    "ephemeral": false,
+    "required": true,
+    "collectPurposes": [
+     "Analytics"
+    ],
+    "sharePurposes": [
+     "Analytics"
+    ]
+   },
+   "Device or other IDs": {
+    "collected": true,
+    "shared": true,
+    "ephemeral": false,
+    "required": true,
+    "collectPurposes": [
+     "Analytics",
+     "Advertising or marketing",
+     "Fraud prevention, security, and compliance"
+    ],
+    "sharePurposes": [
+     "Analytics",
+     "Advertising or marketing",
+     "Fraud prevention, security, and compliance"
+    ]
+   }
+  }
+ },
+ "contentRating": {
+  "email": "mehassan.work@gmail.com",
+  "category": "All Other App Types",
+  "yes": [
+   "purchase digital goods"
+  ]
+ },
+ "contact": {
+  "email": "mehassan.work@gmail.com",
+  "website": "https://honio.mehassan-work.workers.dev/"
+ },
+ "category": "Business",
+ "listing": {
+  "title": "Honio: POS & Barcode Scanner",
+  "short": "Scan, sell & print receipts. Stock, deals, loyalty & credit for small shops.",
+  "fullUrl": "https://mehedi-workspace.github.io/sellbee-site/play-kit/apps/honio-description.txt",
+  "icon": "https://mehedi-workspace.github.io/sellbee-site/store/honio-icon.png",
+  "feature": "https://mehedi-workspace.github.io/sellbee-site/store/honio-feature.png",
+  "phoneScreenshots": [
+   "https://mehedi-workspace.github.io/sellbee-site/store/honio-01.png",
+   "https://mehedi-workspace.github.io/sellbee-site/store/honio-02.png",
+   "https://mehedi-workspace.github.io/sellbee-site/store/honio-03.png",
+   "https://mehedi-workspace.github.io/sellbee-site/store/honio-04.png",
+   "https://mehedi-workspace.github.io/sellbee-site/store/honio-05.png",
+   "https://mehedi-workspace.github.io/sellbee-site/store/honio-06.png",
+   "https://mehedi-workspace.github.io/sellbee-site/store/honio-07.png",
+   "https://mehedi-workspace.github.io/sellbee-site/store/honio-08.png"
+  ]
+ }
+}
