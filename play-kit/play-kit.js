@@ -1,9 +1,11 @@
 /* Play Console setup kit — deterministic steps for a new app listing.
- * Load on a Play Console page:  await import('https://mehedi-workspace.github.io/sellbee-site/play-kit/play-kit.js?v=' + Date.now())
- * Then:  await PK.run('<step>', cfg)   (navigate to PK.url(step, cfg) first; one step per page load)
+ * Play Console blocks outside scripts, so the kit text is pasted into the browser's page-script tool:
+ *   python3 make-step.py apps/<app>.json load review.password=...   -> paste the printed JS once
+ *   then PK.start([...steps], __cfg) and poll PK.log / PK.done (PK.go keeps it loaded across pages).
+ * A full page reload drops PK; paste "load" again.
  * Step order (Play requires sign-in before target audience):
  *   privacy, signin, ads, adid, government, finance, health, target, datasafety,
- *   rating, contact, category, listing, countries
+ *   rating, contact, category*, listing, countries*   (* = needs real mouse clicks, see notes in the step)
  * cfg = app JSON (see apps/*.json) plus secrets passed at run time (cfg.review.password).
  */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -32,8 +34,14 @@ function realClick(el) {
   for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
     el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y }));
 }
+function point(el) {
+  const r = el.getBoundingClientRect();
+  return [Math.round((r.x + r.width / 2) * 800 / innerWidth), Math.round((r.y + r.height / 2) * 600 / innerHeight)];
+}
 function button(label, { last = true } = {}) {
-  const bs = [...document.querySelectorAll('button')].filter((b) => vis(b) && b.innerText.trim() === label);
+  // Icon buttons read like "add\nAdd details", so the label may follow an icon name on its own line.
+  const bs = [...document.querySelectorAll('button')].filter((b) => vis(b) &&
+    (b.innerText.trim() === label || b.innerText.trim().split('\n').pop().trim() === label));
   return last ? bs.pop() : bs[0];
 }
 async function click(label) { const b = await waitFor(() => button(label)); if (!b) throw new Error('No button: ' + label); b.click(); await sleep(900); }
@@ -49,13 +57,42 @@ async function check(labelRe, on = true) {
   if (e.checked !== on) { e.click(); await sleep(450); }
   return e;
 }
+/* Tick/untick the option whose visible text matches re. */
+async function pick(re, on = true) {
+  const e = inputs().find((i) => re.test(optText(i)));
+  if (!e) throw new Error('No option: ' + re);
+  if (e.checked !== on) { e.click(); await sleep(450); }
+  return e;
+}
+/* Open folded sections one by one until find() returns something (never folds an open one). */
+async function reveal(find) {
+  let el = find(); if (el) return el;
+  for (const b of [...document.querySelectorAll('button')].filter((b) => vis(b) && /^Show\s*\n?\s*expand_more/.test(b.innerText.trim()))) {
+    b.click(); await sleep(500); el = find(); if (el) return el;
+  }
+  return find();
+}
 /* Answer the radio question whose text matches qRe with the option whose label starts with opt. */
+/* First non-empty text after an input — its visible option label, wherever Play puts it. */
+function optText(i) {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  w.currentNode = i;
+  let n;
+  while ((n = w.nextNode())) { const t = n.textContent.trim(); if (t) return t; }
+  return '';
+}
+/* Last visible text node matching re (question text can share a box with its answers or contain links). */
+function findText(re) {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let n, hit = null;
+  while ((n = w.nextNode())) if (re.test(n.textContent) && vis(n.parentElement)) hit = n;
+  return hit;
+}
 async function answer(qRe, opt) {
-  const leaves = [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && vis(e) && qRe.test(e.textContent));
-  const q = leaves[leaves.length - 1];
+  const q = await waitFor(() => findText(qRe), 6000);   // follow-up questions appear a moment after the previous answer
   if (!q) throw new Error('No question: ' + qRe);
   const r = inputs().find((i) => (q.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING) &&
-    (i.type === 'radio') && lab(i).split('\n')[0].trim().startsWith(opt));
+    (i.type === 'radio') && optText(i).startsWith(opt));
   if (!r) throw new Error('No answer "' + opt + '" after ' + qRe);
   if (!r.checked) { r.click(); await sleep(600); }
 }
@@ -163,7 +200,7 @@ const STEPS = {
       await check(/^My app does not allow users to create an account/, d.accountCreation === 'none');
       await answer(/login to your app with accounts created outside/, d.externalLogin ? 'Yes' : 'No');
       if (d.deletionUrl) {
-        await answer(/request that their data is deleted/, 'Yes');
+        await answer(/Do you provide a way for users to request that their data is deleted/, 'Yes');
         const u = await waitFor(() => [...document.querySelectorAll('input')].find((i) => i.getAttribute('aria-label') === 'Delete data URL'));
         setVal(u, d.deletionUrl);
       }
@@ -171,42 +208,36 @@ const STEPS = {
     await sleep(600);
     if (!(await nextUntil(/Step 3 of 5/))) throw new Error('Could not reach step 3');
     if (d.collectsData) {
-      for (const [name] of Object.entries(d.types)) {
-        [...document.querySelectorAll('button')].filter((b) => b.innerText.trim().startsWith('Show')).forEach((b) => b.click());
-        await sleep(600);
-        const cb = [...document.querySelectorAll('input[type=checkbox]')].find((i) => lab(i).split('\n')[0].trim() === name);
+      for (const name of Object.keys(d.types)) {
+        const cb = await reveal(() => [...document.querySelectorAll('input[type=checkbox]')].find((i) => vis(i) && optText(i) === name));
         if (!cb) throw new Error('No data type ' + name);
         if (!cb.checked) { cb.click(); await sleep(400); }
       }
     }
     if (!(await nextUntil(/Step 4 of 5/))) throw new Error('Could not reach step 4');
     for (const [name, t] of Object.entries(d.types || {})) {
-      [...document.querySelectorAll('button')].filter((b) => b.innerText.trim().startsWith('Show')).forEach((b) => b.click());
-      await sleep(600);
-      const open = [...document.querySelectorAll('button,a')].find((b) => b.getAttribute('aria-label') === `Open ${name} questions`);
+      const open = await reveal(() => [...document.querySelectorAll('button,a')].find((b) => vis(b) && b.getAttribute('aria-label') === `Open ${name} questions`));
       if (!open) throw new Error('No questions for ' + name);
       open.click();
       await waitFor(() => /Is this data collected, shared, or both/.test(txt()));
       await sleep(800);
-      await check(/^Collected/, !!t.collected); await check(/^Shared/, !!t.shared); await sleep(900);
+      await pick(/^Collected/, !!t.collected); await pick(/^Shared/, !!t.shared); await sleep(900);
       if (t.collected) {
-        await check(t.ephemeral ? /^Yes, this collected data is processed ephemerally/ : /^No, this collected data is not processed ephemerally/);
-        await check(t.required ? /^Data collection is required/ : /^Users can choose whether this data is collected/);
+        await pick(t.ephemeral ? /^Yes, this collected data is processed ephemerally/ : /^No, this collected data is not processed ephemerally/);
+        await pick(t.required ? /^Data collection is required/ : /^Users can choose whether this data is collected/);
       }
-      const boxes = inputs().filter((i) => i.type === 'checkbox' && PURPOSES.includes(lab(i).split('\n')[0].trim()));
+      // Purpose boxes: first 7 are "why collected", next 7 are "why shared".
+      const boxes = inputs().filter((i) => i.type === 'checkbox' && PURPOSES.includes(optText(i)));
       const groups = [];
       if (t.collected) groups.push(t.collectPurposes || []);
       if (t.shared) groups.push(t.sharePurposes || []);
-      groups.forEach((want, gi) => {
-        boxes.slice(gi * 7, gi * 7 + 7).forEach((b) => {
-          const on = want.includes(lab(b).split('\n')[0].trim());
-          if (b.checked !== on) b.click();
-        });
-      });
+      groups.forEach((want, gi) => boxes.slice(gi * 7, gi * 7 + 7).forEach((bx) => {
+        const on = want.includes(optText(bx)); if (bx.checked !== on) bx.click();
+      }));
       await sleep(600);
       await click('Save');
-      await waitFor(() => !/Is this data processed ephemerally\?/.test(txt()) || !button('Save'), 6000);
-      await sleep(1200);
+      await waitFor(() => !/Is this data processed ephemerally\?/.test(txt()), 6000);
+      await sleep(1500);
     }
     if (!(await nextUntil(/Step 5 of 5/))) throw new Error('Could not reach preview');
     await click('Save'); return saved();
@@ -217,26 +248,26 @@ const STEPS = {
     start.click();
     await waitFor(() => /Category/.test(txt()) && textInputs().length);
     setVal(textInputs()[0], r.email);
-    await check(new RegExp('^' + r.category));
-    await check(/^I agree to the Terms of Use/);
+    await pick(new RegExp('^' + r.category));
+    await pick(/^I agree to the/);   // "Terms of Use" is a separate link
     await click('Next');
-    await waitFor(() => /Downloaded App|Questionnaire/.test(txt()));
+    await waitFor(() => /Downloaded App/.test(txt()));
     for (let round = 0; round < 40; round++) {
       const byName = {};
       inputs().filter((i) => i.type === 'radio').forEach((i) => { (byName[i.name] ||= []).push(i); });
       const open = Object.values(byName).find((g) => !g.some((i) => i.checked));
       if (!open) break;
       const first = open[0];
-      const leaves = [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && vis(e) &&
-        /\?/.test(e.textContent) && (e.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING));
-      const q = leaves.length ? leaves[leaves.length - 1].textContent : '';
+      // question = last text containing "?" before this radio group
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n, q = '';
+      while ((n = w.nextNode())) { if (!(n.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) break; if (/\?/.test(n.textContent)) q = n.textContent; }
       const rule = (r.yes || []).find((p) => new RegExp(p, 'i').test(q));
       const want = rule ? 'Yes' : 'No';
-      const opt = open.find((i) => lab(i).split('\n')[0].trim() === want) || open[open.length - 1];
+      const opt = open.find((i) => optText(i) === want) || open[open.length - 1];
       opt.click(); await sleep(900);
     }
     await click('Save'); await sleep(3000);
-    await click('Next'); await waitFor(() => /Your ratings|Rating authority/.test(txt()));
+    await click('Next'); await waitFor(() => /Rating authority/.test(txt()));
     await click('Save'); await sleep(4000);
     return /Completed|Change saved/.test(txt()) ? 'rating saved' : 'check rating page';
   } },
@@ -248,16 +279,25 @@ const STEPS = {
     setVal(f[0], c.contact.email); if (c.contact.phone) setVal(f[1], c.contact.phone); setVal(f[2], c.contact.website);
     await sleep(600); await click('Save'); return saved();
   } },
+  /* The category dropdown ignores scripted clicks. This step opens it and returns the screen point to
+     click with the browser's real mouse; then run 'categoryPick' and click the point it returns,
+     then run 'categorySave'. Points are in the 800x600 screenshot frame. */
   category: { path: 'store-settings', async run(c) {
     await waitFor(() => button('Edit', { last: false }));
     [...document.querySelectorAll('button')].filter((b) => b.innerText.trim() === 'Edit')[0].click();
     await sleep(2000);
     const dd = [...document.querySelectorAll('material-dropdown-select')].filter(vis).pop();
-    realClick(dd.querySelector('[role=button],[role=combobox]') || dd); await sleep(1200);
-    const opt = [...document.querySelectorAll('[role=option],material-select-dropdown-item')].find((o) => o.innerText.trim() === c.category);
-    if (!opt) throw new Error('No category ' + c.category);
-    realClick(opt); await sleep(1200);
-    if (!dd.innerText.includes(c.category)) throw new Error('Category did not stick — click it by hand once');
+    return 'REAL CLICK dropdown at ' + JSON.stringify(point(dd));
+  } },
+  categoryPick: { path: 'store-settings', async run(c) {
+    const o = await waitFor(() => [...document.querySelectorAll('[role=option],material-select-dropdown-item')].find((x) => x.innerText.trim() === c.category));
+    if (!o) throw new Error('Dropdown not open / no ' + c.category);
+    o.scrollIntoView({ block: 'center' }); await sleep(300);
+    return 'REAL CLICK ' + c.category + ' at ' + JSON.stringify(point(o));
+  } },
+  categorySave: { path: 'store-settings', async run(c) {
+    const dd = [...document.querySelectorAll('material-dropdown-select')].filter(vis).pop();
+    if (!dd.innerText.includes(c.category)) throw new Error('Category not picked yet');
     await click('Save'); return saved();
   } },
   listing: { path: 'store-listings/default/edit', async run(c) {
@@ -275,16 +315,22 @@ const STEPS = {
       await dropFiles('Phone screenshots', await files([u]));
       await waitFor(() => txt().includes(u.split('/').pop()), 20000); await sleep(1500);
     }
-    await click('Save as draft'); return saved();
+    await click('Save as draft'); await saved();
+    // a draft does not count as done: Next shows the review screen, then Save
+    await sleep(2500); await click('Next'); await sleep(3000); await click('Save'); return saved();
   } },
+  /* The select-all box ignores scripted clicks: this returns the point to click for real, then run 'countriesSave'. */
   countries: { path: 'tracks/production?tab=countryAvailability', async run(c) {
     await waitFor(() => /Countries \/ regions/.test(txt()));
     if (/Targeted \(\d+\)/.test(txt())) return 'already targeted: ' + txt().match(/Targeted \((\d+)\)/)[1];
     const add = [...document.querySelectorAll('a,button')].find((b) => b.innerText.trim() === 'Add countries / regions');
-    if (add) { add.click(); await sleep(3500); }
-    const head = document.querySelector('mat-checkbox input, [role=checkbox]');
-    realClick(head.closest('mat-checkbox') || head); await sleep(1500);
-    await click('Save'); await sleep(3000);
+    if (add) { add.click(); await sleep(4000); }
+    const head = await waitFor(() => document.querySelector('mat-checkbox'));
+    head.scrollIntoView({ block: 'center' }); await sleep(500);
+    return 'REAL CLICK select-all at ' + JSON.stringify(point(head));
+  } },
+  countriesSave: { path: 'tracks/production?tab=countryAvailability', async run(c) {
+    await click('Save'); await sleep(4000);
     const m = txt().match(/Targeted \((\d+)\)/);
     return m ? 'targeted ' + m[1] : 'check countries';
   } },
@@ -293,11 +339,28 @@ const STEPS = {
 const PK = {
   STEPS, sleep, waitFor, setVal, answer, check, click, saved, dropFiles, fetchFile,
   order: ['privacy', 'signin', 'ads', 'adid', 'government', 'finance', 'health', 'target', 'datasafety',
-    'rating', 'contact', 'category', 'listing', 'countries'],
+    'rating', 'contact', 'category', 'categoryPick', 'categorySave', 'listing', 'countries', 'countriesSave'],
   url(step, c) { return `https://play.google.com/console/u/0/developers/${c.developerId}/app/${c.appId}/${STEPS[step].path}`; },
   async run(step, c) {
     const s = STEPS[step]; if (!s) throw new Error('Unknown step ' + step);
+    // a "Change saved" toast left over from the previous step would fake success — let it clear first
+    await waitFor(() => !/Change saved|Draft saved|Your changes have been saved/.test(txt()), 12000);
     try { return step + ': ' + (await s.run(c)); } catch (e) { return step + ': FAILED ' + e.message; }
+  },
+  /* Play Console is a single-page app: switching pages this way keeps PK loaded (a full reload would drop it). */
+  async go(step, c) {
+    history.pushState({}, '', this.url(step, c));
+    dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+    await sleep(4500);
+  },
+  /* Runs steps in the background (long steps outlast one tool call). Poll PK.log / PK.done. */
+  start(steps, c) {
+    this.log = []; this.done = false;
+    (async () => {
+      for (const s of steps) { await this.go(s, c); const r = await this.run(s, c); this.log.push(r); if (/FAILED/.test(r)) break; }
+      this.done = true;
+    })();
+    return 'started ' + steps.join(', ');
   },
 };
 window.PK = PK;
